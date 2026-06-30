@@ -1,0 +1,19 @@
+[package]
+name = "kotobax-ipc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Cross-platform: pure Rust + prost. Builds and tests on Linux CI as well as
+# the Windows target, so the wire protocol is validated on every push.
+[dependencies]
+prost = { workspace = true }
+bytes = { workspace = true }
+thiserror = { workspace = true }
+
+[build-dependencies]
+prost-build = { workspace = true }
+
+[dev-dependencies]
+# (none)

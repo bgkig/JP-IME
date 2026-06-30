@@ -1,0 +1,13 @@
+[package]
+name = "kotobax-dict"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Cross-platform classic dictionary: LOUDS trie + lattice/Viterbi. Pure Rust,
+# fully testable on Linux CI.
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]

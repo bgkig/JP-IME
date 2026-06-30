@@ -1,0 +1,16 @@
+[package]
+name = "kotobax-tuner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "kotobax_tuner"
+path = "src/lib.rs"
+
+# Personal-adaptation layer. Phase 1 ships the platform-neutral MinHash/SimHash
+# near-duplicate detector (testable on Linux); UIA observation and LoRA training
+# arrive in Phase 5.
+[dependencies]
+thiserror = { workspace = true }

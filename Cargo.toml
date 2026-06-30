@@ -1,0 +1,54 @@
+# KOTOBA-X — Cargo workspace root.
+#
+# Design rationale (trade-off):
+#   * Single virtual workspace lets `cargo build` resolve one lockfile and share
+#     compiled deps (prost, tokio) across the broker / engine / tip crates.
+#   * Windows-only crates (`tip`) are still listed as members so that
+#     `cargo build --target x86_64-pc-windows-msvc` from a Windows host (or via
+#     `cargo check` with the right target) sees the whole graph, while their
+#     Windows-only deps are gated behind `[target.'cfg(windows)'.dependencies]`
+#     so non-Windows hosts can still `cargo check` the platform-neutral crates.
+[workspace]
+resolver = "2"
+members = [
+    "crates/kotobax-ipc",
+    "crates/kotobax-dict",
+    "broker",
+    "engine",
+    "tip",
+    "tuner",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "Apache-2.0"
+authors = ["KOTOBA-X Project"]
+repository = "https://github.com/bgkig/JP-IME"
+
+[workspace.dependencies]
+# IPC / serialization
+prost = "0.13"
+prost-build = "0.13"
+bytes = "1"
+# async runtime for broker
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "net", "time", "sync"] }
+# logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# errors
+thiserror = "1"
+anyhow = "1"
+# data
+serde = { version = "1", features = ["derive"] }
+# Windows bindings (only consumed by windows-gated crates)
+windows = "0.58"
+windows-core = "0.58"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"   # IME must never unwind across the COM/FFI boundary; abort in-proc instead.
+strip = true

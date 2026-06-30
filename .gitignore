@@ -1,0 +1,29 @@
+# Rust — target dirs only. Cargo.lock IS committed (workspace ships binaries).
+/target
+**/target
+
+# Build artifacts
+*.dll
+*.pdb
+*.exe
+*.msi
+*.msix
+
+# Models / large binaries (tracked via release assets / git-lfs, not git)
+model/*.gguf
+model/*.onnx
+model/*.bin
+dict/*.louds
+dict/build/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Python (model training)
+__pycache__/
+*.pyc
+.venv/
+venv/

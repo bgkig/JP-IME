@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main, genspark_ai_developer]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Linux: run all cross-platform unit tests. This validates the IPC protocol,
+  # LOUDS dictionary, engine core and broker routing without a Windows host.
+  linux-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install protoc
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test cross-platform crates
+        run: cargo test -p kotobax-ipc -p kotobax-dict -p kotobax-tuner -p kotobax-engine -p kotobax-broker -p kotobax-tip
+
+  # Windows: build the TSF TIP DLL with the real MSVC toolchain + Windows SDK.
+  # This is where the cfg(windows) COM code is actually compiled and linked.
+  windows-build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build TIP DLL + workspace
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Run tests on Windows
+        run: cargo test --target x86_64-pc-windows-msvc
+      - name: Upload DLL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kotobax_tip-dll
+          path: target/x86_64-pc-windows-msvc/release/kotobax_tip.dll

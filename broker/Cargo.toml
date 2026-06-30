@@ -1,0 +1,21 @@
+[package]
+name = "kotobax-broker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kotobax-broker"
+path = "src/main.rs"
+
+# The broker is cross-platform-buildable: its IPC routing logic is tokio-based
+# and the Windows-specific Named Pipe ACL code is cfg-gated. This lets Linux CI
+# validate the routing/state-machine logic.
+[dependencies]
+kotobax-ipc = { path = "../crates/kotobax-ipc" }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+bytes = { workspace = true }

@@ -1,0 +1,209 @@
+// KOTOBA-X IPC schema.
+//
+// Transport: Named Pipe (TIP <-> broker) and shared-memory ring buffer
+// (broker <-> engine). Every message is length-prefixed with a 4-byte
+// little-endian u32 (see crates/kotobax-ipc/src/frame.rs). Messages are kept
+// < 4 KiB on the hot path (single-bunsetsu conversion) to fit a single pipe
+// write and avoid fragmentation, per the architecture spec.
+//
+// Rationale for protobuf over JSON/bincode:
+//   * Schema-evolution safety (field numbers) across DLL <-> exe that may ship
+//     on different update cadences.
+//   * Compact varint encoding keeps the live-conversion keystroke message tiny
+//     (latency target P95 <= 16 ms; serialization must be sub-microsecond).
+syntax = "proto3";
+
+package kotobax;
+
+// ---------------------------------------------------------------------------
+// Envelope
+// ---------------------------------------------------------------------------
+
+// Every frame on the wire is an Envelope. `request_id` correlates Request and
+// Response across the async broker; `session` scopes per-input-context state
+// (one TSF document context == one session).
+message Envelope {
+  uint64 request_id = 1;
+  uint64 session = 2;
+  oneof body {
+    Request request = 3;
+    Response response = 4;
+    Event event = 5;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Requests (TIP -> engine)
+// ---------------------------------------------------------------------------
+
+message Request {
+  oneof kind {
+    HandshakeRequest handshake = 1;
+    ConvertRequest convert = 2;          // commit-time / space conversion
+    LiveConvertRequest live = 3;         // per-keystroke incremental conversion
+    PredictRequest predict = 4;          // ghost prediction (next bunsetsu)
+    CommitRequest commit = 5;            // user accepted a candidate -> learn
+    MetaCommandRequest meta = 6;         // __翻訳 / __敬語 etc. (opt-in SLM)
+    ShutdownRequest shutdown = 7;
+  }
+}
+
+message HandshakeRequest {
+  string client_name = 1;   // "kotobax_tip"
+  uint32 protocol_version = 2;
+  // App identity for per-application profiles (e.g. "outlook.exe").
+  string host_process = 3;
+}
+
+// Privacy / context flags that gate learning + candidate display.
+message InputContext {
+  bool is_password = 1;     // IS_TEXT_PASSWORD / ES_PASSWORD / inputScope=Password
+  bool is_secret = 2;       // credit-card / secret fields
+  string app_id = 3;        // for app-specific profile selection
+  // Up to 1024 chars of surrounding text for local context (never leaves device).
+  string left_context = 4;
+}
+
+message ConvertRequest {
+  string reading = 1;          // hiragana reading, e.g. "きょうはいいてんき"
+  InputContext context = 2;
+  uint32 max_candidates = 3;   // default 9
+  KeybindMode keybind = 4;
+}
+
+message LiveConvertRequest {
+  string reading = 1;          // current full reading buffer
+  uint32 cursor = 2;           // caret position within reading (codepoints)
+  InputContext context = 3;
+}
+
+message PredictRequest {
+  string committed_prefix = 1; // already-confirmed text
+  InputContext context = 2;
+}
+
+message CommitRequest {
+  string reading = 1;
+  string surface = 2;          // chosen surface form
+  uint32 candidate_index = 3;
+  InputContext context = 4;
+}
+
+message MetaCommandRequest {
+  enum Command {
+    UNSPECIFIED = 0;
+    TRANSLATE = 1;   // __翻訳
+    PARAPHRASE = 2;  // __言い換え
+    POLITE = 3;      // __丁寧 / __敬語
+    SUMMARIZE = 4;   // __要約
+    EMOJI = 5;       // __絵文字
+    CODEBLOCK = 6;   // __コードブロック
+    ENGLISH = 7;     // __英語
+    CASUAL = 8;      // __タメ口
+    PROOFREAD = 9;   // __校正
+  }
+  Command command = 1;
+  string text = 2;
+  InputContext context = 3;
+}
+
+message ShutdownRequest {}
+
+enum KeybindMode {
+  KEYBIND_MSIME = 0;
+  KEYBIND_ATOK = 1;
+  KEYBIND_GOOGLE = 2;
+  KEYBIND_MACOS = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Responses (engine -> TIP)
+// ---------------------------------------------------------------------------
+
+message Response {
+  oneof kind {
+    HandshakeResponse handshake = 1;
+    CandidateList candidates = 2;
+    LiveConvertResponse live = 3;
+    PredictResponse predict = 4;
+    Ack ack = 5;
+    Error error = 6;
+  }
+}
+
+message HandshakeResponse {
+  uint32 protocol_version = 1;
+  string engine_version = 2;
+  bool neural_available = 3;   // false => classic-only fallback active
+  string accelerator = 4;      // "DirectML" | "CUDA" | "NPU" | "CPU"
+}
+
+// A single conversion candidate with rich annotation (Apple-beating feature).
+message Candidate {
+  string surface = 1;          // 漢字交じり表記
+  string reading = 2;
+  float score = 3;             // log-prob from verifier
+  // Per-segment (bunsetsu) breakdown for partial re-conversion.
+  repeated Segment segments = 4;
+  // Sense annotation for homophones, e.g. "芸術作品を味わう".
+  string sense_hint = 5;
+  CandidateSource source = 6;
+}
+
+message Segment {
+  string surface = 1;
+  string reading = 2;
+  uint32 start = 3;            // codepoint offset in reading
+  uint32 length = 4;
+}
+
+enum CandidateSource {
+  SOURCE_CLASSIC = 0;          // Viterbi lattice
+  SOURCE_NEURAL = 1;           // Transformer verifier
+  SOURCE_USER = 2;             // user dictionary / learned
+  SOURCE_META = 3;             // SLM meta-command
+}
+
+message CandidateList {
+  repeated Candidate candidates = 1;
+  // The single best (live-convert / default) surface for inline display.
+  string best_surface = 2;
+}
+
+message LiveConvertResponse {
+  string inline_surface = 1;   // what to show inline right now
+  repeated Segment segments = 2;
+  float confidence = 3;
+}
+
+message PredictResponse {
+  string ghost_text = 1;       // greyed-out next-bunsetsu prediction
+  float confidence = 2;
+}
+
+message Ack {}
+
+message Error {
+  uint32 code = 1;
+  string message = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Events (engine/broker -> TIP, unsolicited)
+// ---------------------------------------------------------------------------
+
+message Event {
+  oneof kind {
+    EngineRestarted engine_restarted = 1;  // after crash recovery
+    ModelLoaded model_loaded = 2;
+  }
+}
+
+message EngineRestarted {
+  string reason = 1;
+}
+
+message ModelLoaded {
+  string model_id = 1;
+  uint64 resident_bytes = 2;
+}

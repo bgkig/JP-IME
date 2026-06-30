@@ -1,0 +1,32 @@
+[package]
+name = "kotobax-tip"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "kotobax_tip"
+# cdylib => produces kotobax_tip.dll on Windows for COM in-proc registration.
+# We also keep rlib so `cargo test` can link the (non-Windows) stub logic.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kotobax-ipc = { path = "../crates/kotobax-ipc" }
+tracing = { workspace = true }
+
+# Windows COM/TSF bindings are only needed on Windows. Gating them here lets
+# `cargo check` succeed on Linux while a Windows build pulls the full TSF API.
+[target.'cfg(windows)'.dependencies]
+windows-core = { workspace = true }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_UI_TextServices",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Globalization",
+] }

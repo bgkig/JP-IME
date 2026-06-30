@@ -1,0 +1,23 @@
+[package]
+name = "kotobax-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kotobax-engine"
+path = "src/main.rs"
+
+[lib]
+name = "kotobax_engine"
+path = "src/lib.rs"
+
+# Cross-platform core. ONNX Runtime / DirectML interop is added in Phase 3
+# behind a feature flag + cfg gate so the classic engine builds on Linux CI.
+[dependencies]
+kotobax-ipc = { path = "../crates/kotobax-ipc" }
+kotobax-dict = { path = "../crates/kotobax-dict" }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
